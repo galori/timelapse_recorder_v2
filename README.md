@@ -1,36 +1,27 @@
 # Timelapse Recorder v2
 
-Event-driven timelapse recorder for 3D printing, triggered by Home Assistant instead of continuous OpenCV marker detection.
-
-## What's Different from v1?
-
-| Feature | v1 (Marker Detection) | v2 (Event-Driven) |
-|---------|----------------------|-------------------|
-| **Trigger** | Continuous OpenCV detection | HTTP events from HA |
-| **CPU Usage** | Constant while recording | Zero when idle |
-| **Port** | 8080 | 8090 |
-| **Configuration** | marker_config.json | Environment variables |
-| **Gallery** | Separate container | Built-in single container |
-| **Video Duration** | Target seconds (stretched) | Fixed FPS (all frames used) |
-| **Logging** | No file logging | Timestamped text logs |
-| **Portability** | Docker only | Works both in Docker and on host |
+Event-driven timelapse recorder for 3D printing. Capture frames on-demand triggered by Home Assistant (or HTTP API) instead of continuous computer vision detection.
 
 ## Key Features
 
-### Logging
-- All actions are logged to `logs/timelapse_recorder.log`
-- Timestamped entries with levels: INFO, WARNING, ERROR, DEBUG
-- View logs in gallery at `/gallery/logs`
-- Log file accessible both inside and outside Docker
+### Event-Driven Architecture
+- **Zero overhead when idle** - No continuous monitoring
+- **On-demand capture** - Only captures when triggered
+- **Fast & Efficient** - Uses ~100ms per frame capture
+
+### Built-in Logging
+- All actions logged to `logs/timelapse_recorder.log`
+- Timestamped entries: `[2025-12-28 15:47:32.123] [INFO] Message`
+- Levels: INFO, WARNING, ERROR, DEBUG
+- Viewable in gallery at `/gallery/logs`
 
 ### Docker/Host Portability
-- Scripts work identically inside Docker or on host
-- Automatic path detection for different environments
-- Same volumes mounted for easy file access
-- Run directly with Python or via Docker
+- Works identically inside Docker or on host
+- Automatic path detection
+- Run with `docker-compose` or directly with `python3`
 
-### Built-in Gallery
-- Single container with integrated gallery
+### Integrated Gallery
+- Single container includes gallery UI
 - View all videos and thumbnails
 - Play videos in browser
 - Download and delete videos
@@ -65,18 +56,18 @@ pip3 install -r requirements.txt
 python3 app.py
 ```
 
-### Verify
+### Verify Installation
 
 ```bash
 curl http://localhost:8090/health
-# Should return: {"status":"healthy","service":"bambu-timelapse-recorder-v2","port":8090}
+# Returns: {"status":"healthy","service":"bambu-timelapse-recorder-v2","port":8090}
 ```
 
 ### Access Gallery
 
 Open browser to: `http://localhost:8090/gallery`
 
-View logs at: `http://localhost:8090/gallery/logs`
+View logs: `http://localhost:8090/gallery/logs`
 
 ## Home Assistant Integration
 
@@ -101,8 +92,7 @@ rest_command:
 
 ```yaml
 automation:
-  # Start timelapse when print begins
-  - alias: "Bambu A1 Print Start"
+  - alias: "Print Start - Timelapse"
     trigger:
       - platform: state
         entity_id: sensor.bambu_a1_current_layer
@@ -110,8 +100,7 @@ automation:
     action:
       - service: rest_command.timelapse_start
 
-  # Capture frame on each layer change
-  - alias: "Bambu A1 Layer Change"
+  - alias: "Layer Change - Capture Frame"
     trigger:
       - platform: state
         entity_id: sensor.bambu_a1_current_layer
@@ -122,8 +111,7 @@ automation:
     action:
       - service: rest_command.timelapse_screenshot
 
-  # Stop timelapse when print ends
-  - alias: "Bambu A1 Print End"
+  - alias: "Print End - Stop Timelapse"
     trigger:
       - platform: state
         entity_id: sensor.bambu_a1_current_layer
@@ -210,7 +198,7 @@ Check recording status.
 - `GET /gallery/video/<filename>` - Download/stream video
 - `GET /gallery/thumbnail/<filename>` - Get or generate thumbnail
 - `POST /gallery/delete/<filename>` - Delete video
-- `GET /gallery/live` - Live stream image (refreshes)
+- `GET /gallery/live` - Live stream image
 - `GET /gallery/live_view` - HTML live stream viewer
 - `GET /gallery/logs` - View recent log entries
 
@@ -222,18 +210,19 @@ Check recording status.
 | `FPS` | `10` | Output video frames per second |
 | `CLEANUP_SCREENSHOTS` | `false` | Delete screenshots after encoding |
 
-### Example: Custom FPS and Cleanup
+### Example: Custom Settings
 
 ```yaml
 environment:
-  - FPS=15              # 15 fps output
-  - CLEANUP_SCREENSHOTS=true  # Save disk space
+  - FPS=15
+  - CLEANUP_SCREENSHOTS=true
+  - STREAM_URL=http://myprinter.local:8080/?action=stream
 ```
 
 ## File Structure
 
 ```
-/home/gall/workspace/timelapse_recorder_v2/
+timelapse_recorder_v2/
 ├── app.py                      # Flask API + Gallery
 ├── capture.py                  # Frame capture utility
 ├── encode_video.py             # Video encoding
@@ -241,160 +230,57 @@ environment:
 ├── Dockerfile                  # Container definition
 ├── docker-compose.yml          # Orchestration
 ├── requirements.txt            # Python dependencies
-├── README.md                   # This file
-├── test_workflow.sh            # Manual testing script
 ├── .gitignore                  # Ignore data directories
-├── logs/                       # Log files (persistent)
+├── logs/                       # Log files
 │   └── timelapse_recorder.log
 ├── screenshots/                # Session folders
-│   ├── session_20251228_143022/
-│   └── session_20251228_150000/
 ├── videos/                     # Output videos
-│   ├── timelapse_20251228_143022.mp4
-│   └── timelapse_20251228_150000.mp4
 └── posters/                    # Thumbnails
-    ├── timelapse_20251228_143022.jpg
-    └── timelapse_20251228_150000.jpg
 ```
 
-## Workflow Example
-
-### Manual Testing (without Home Assistant)
+## Manual Testing (without Home Assistant)
 
 ```bash
 # 1. Start session
 curl -X POST http://localhost:8090/timelapse_start
-# {"status":"success","session_id":"session_20251228_143022",...}
 
-# 2. Capture frames (simulate layer changes)
-for i in {1..10}; do
+# 2. Capture frames
+for i in {1..5}; do
   curl -X POST http://localhost:8090/take_screenshot
   sleep 0.5
 done
 
 # 3. Check status
 curl http://localhost:8090/status
-# {"status":"recording","session_id":"session_20251228_143022","frame_count":10,...}
 
 # 4. Stop and encode
 curl -X POST http://localhost:8090/timelapse_stop
-# {"status":"success","video_file":"timelapse_20251228_143022.mp4","duration":1.0,...}
-```
 
-### Home Assistant Flow
-
-1. **Print starts** → HA triggers `/timelapse_start`
-2. **Layer changes** → HA triggers `/take_screenshot` (every layer)
-3. **Print ends** → HA triggers `/timelapse_stop`
-4. **View results** → Open gallery at `http://localhost:8090/gallery`
-5. **View logs** → `http://localhost:8090/gallery/logs`
-
-## Debugging
-
-### Check Logs
-
-```bash
-# Docker
-docker logs -f bambu-timelapse-recorder-v2
-
-# View log file
-tail -f logs/timelapse_recorder.log
-
-# Gallery logs page
-curl http://localhost:8090/gallery/logs
-```
-
-### Test Capture Manually
-
-```bash
-# In Docker
-docker exec -it bambu-timelapse-recorder-v2 python3 capture.py
-
-# On host
-python3 capture.py
-```
-
-### Test Encoding Manually
-
-```bash
-# Requires some screenshots in ./screenshots/session_test/
-TEST_SCREENSHOT_DIR=./screenshots/session_test python3 encode_video.py
-```
-
-### Stream Not Working
-
-```bash
-# Test stream from host
-curl http://raspberrypi:8080/?action=stream --head
-
-# Test from inside Docker
-docker exec -it bambu-timelapse-recorder-v2 curl http://raspberrypi:8080/?action=stream --head
-```
-
-### Performance Monitoring
-
-```bash
-# Check disk usage
-du -sh logs/ screenshots/ videos/ posters/
-
-# Count frames in current session
-ls screenshots/session_*/frame_*.jpg | wc -l
-
-# Check video files
-ls -lh videos/
+# 5. View videos
+ls -la videos/
 ```
 
 ## Troubleshooting
 
 | Issue | Solution |
 |-------|----------|
-| Port 8090 already in use | Check for v1 or change port in docker-compose.yml |
-| Stream unavailable | Verify Raspberry Pi is accessible on network |
-| Permission errors | Ensure directories are writable: `chmod -R 755 ./logs ./videos ./screenshots ./posters` |
-| Container won't start | Check logs: `docker logs bambu-timelapse-recorder-v2` |
-| No videos created | Check frames were captured and ffmpeg is installed |
-| Log file not found | Ensure logs directory exists and is writable |
+| Stream unavailable | Verify Raspberry Pi at `curl http://raspberrypi:8080/?action=stream --head` |
+| Port 8090 in use | Change port in docker-compose.yml |
+| Container won't start | `docker logs -f bambu-timelapse-recorder-v2` |
+| No video created | Check frames captured: `ls screenshots/session_*/frame_*.jpg` |
+| Permission errors | `chmod -R 755 ./logs ./videos ./screenshots ./posters` |
+| View logs | `tail -f logs/timelapse_recorder.log` or `/gallery/logs` |
 
-## Migration from v1
+## Performance
 
-### Stop v1
-
-```bash
-cd /home/gall/workspace/timelapse_recorder
-docker-compose down
-```
-
-### Start v2
-
-```bash
-cd /home/gall/workspace/timelapse_recorder_v2
-docker-compose up -d --build
-```
-
-### Update Home Assistant
-
-Change port from `8080` to `8090` in `rest_command` URLs.
-
-### Archive v1
-
-```bash
-# After confirming v2 works
-cd /home/gall/workspace
-mv timelapse_recorder timelapse_recorder_v1_archived
-```
-
-## Performance Notes
-
-- **Capture overhead**: ~100ms per screenshot
-- **Encoding**: ~1-2 seconds per 100 frames at 10 FPS
+- **Capture**: ~100ms per frame
+- **Encoding**: ~1-2s per 100 frames
 - **Storage**:
   - Screenshots: ~500KB each
   - Videos: ~5-10MB per 100 frames
-  - Thumbnails: ~50KB each
-- **Memory**: Minimal - only processes one frame at a time
-- **CPU**: Zero when idle, only active during capture/encoding
+- **Memory**: Minimal (one frame at a time)
+- **CPU**: Zero when idle
 
 ## License
 
 MIT
-
