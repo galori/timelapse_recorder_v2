@@ -1,0 +1,44 @@
+services:
+  timelapse-recorder-v2:
+    build: .
+    container_name: bambu-timelapse-recorder-v2
+    ports:
+      - "8090:8090"
+    volumes:
+      # Persistent storage for videos, screenshots, thumbnails, and logs
+      - ./videos:/app/videos
+      - ./screenshots:/app/screenshots
+      - ./posters:/app/posters
+      - ./logs:/app/logs
+
+      # Mount source files for easy editing without rebuilding
+      - ./app.py:/app/app.py
+      - ./capture.py:/app/capture.py
+      - ./encode_video.py:/app/encode_video.py
+      - ./log_manager.py:/app/log_manager.py
+      - ./requirements.txt:/app/requirements.txt
+      - ./Dockerfile:/app/Dockerfile
+      - ./docker-compose.yml:/app/docker-compose.yml
+      - ./README.md:/app/README.md
+      - ./test_workflow.sh:/app/test_workflow.sh
+      - ./.gitignore:/app/.gitignore
+
+    environment:
+      - PYTHONUNBUFFERED=1
+      # Stream URL from Raspberry Pi camera
+      - STREAM_URL=http://raspberrypi:8080/?action=stream
+      # Output video frames per second
+      - FPS=10
+      # Cleanup screenshots after encoding (true/false)
+      - CLEANUP_SCREENSHOTS=false
+    restart: unless-stopped
+
+    # Network mode to access Raspberry Pi on local network
+    network_mode: "host"
+
+    # Logging configuration
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"

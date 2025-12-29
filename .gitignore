@@ -1,0 +1,40 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+*.egg-info/
+
+# Logs
+logs/
+*.log
+
+# Data directories (but keep the directories themselves if needed)
+screenshots/
+videos/
+posters/
+
+# Test/development
+test_capture/
+test_*.py
+*.tmp
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# Docker (if any)
+.dockerignore
+
+# Virtual environments
+venv/
+env/
+.venv/

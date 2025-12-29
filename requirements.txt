@@ -1,0 +1,10 @@
+Flask==2.3.3
+opencv-python==4.8.1.78
+# Dependencies:
+# - ffmpeg: For video encoding (installed via apt)
+# - opencv-python: For reading video stream frames
+# - Flask: Web server and gallery
+#
+# Local development setup:
+# sudo apt-get install ffmpeg python3-opencv
+# pip3 install -r requirements.txt
